@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+* {
+  font-family: 'Inter', 'Poppins', system-ui, -apple-system, sans-serif;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100vh;
+  background-color: #f8fafc;
+  color: #1e293b;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Comprehensive Dark Theme Overrides */
+body.dark-theme {
+  background-color: #0b1120 !important;
+  color: #e2e8f0 !important;
+}
+
+body.dark-theme .ant-layout {
+  background-color: #0b1120 !important;
+}
+
+body.dark-theme .ant-layout-sider,
+body.dark-theme .ant-layout-header,
+body.dark-theme .ant-drawer-content,
+body.dark-theme .ant-modal-content,
+body.dark-theme .ant-modal-header,
+body.dark-theme .ant-card {
+  background-color: #111827 !important;
+  color: #f1f5f9 !important;
+}
+
+body.dark-theme .ant-menu {
+  background-color: transparent !important;
+}
+
+body.dark-theme .bg-white,
+body.dark-theme .bg-white\/95,
+body.dark-theme .\!bg-white {
+  background-color: #111827 !important;
+  color: #f1f5f9 !important;
+}
+
+body.dark-theme .bg-slate-50,
+body.dark-theme .\!bg-slate-50,
+body.dark-theme .bg-gray-50,
+body.dark-theme .bg-gray-50\/60,
+body.dark-theme .bg-gray-50\/80,
+body.dark-theme .bg-gray-100 {
+  background-color: #0f172a !important;
+  color: #e2e8f0 !important;
+}
+
+body.dark-theme .bg-blue-50,
+body.dark-theme .bg-blue-50\/40,
+body.dark-theme .bg-blue-50\/50,
+body.dark-theme .bg-indigo-50\/20,
+body.dark-theme .bg-emerald-50,
+body.dark-theme .bg-emerald-50\/70,
+body.dark-theme .bg-purple-50,
+body.dark-theme .bg-amber-50,
+body.dark-theme .bg-rose-50 {
+  background-color: #1e293b !important;
+  color: #e2e8f0 !important;
+}
+
+body.dark-theme .bg-gradient-to-b,
+body.dark-theme .bg-gradient-to-br {
+  background-image: none !important;
+  background-color: #111827 !important;
+}
+
+body.dark-theme .hover\:bg-gray-50:hover,
+body.dark-theme .hover\:bg-gray-100:hover {
+  background-color: #1e293b !important;
+}
+
+body.dark-theme .text-gray-900,
+body.dark-theme .\!text-gray-900,
+body.dark-theme .text-slate-900 {
+  color: #f8fafc !important;
+}
+
+body.dark-theme .text-gray-800,
+body.dark-theme .text-gray-700 {
+  color: #e2e8f0 !important;
+}
+
+body.dark-theme .text-gray-600,
+body.dark-theme .text-gray-500,
+body.dark-theme .text-gray-400 {
+  color: #94a3b8 !important;
+}
+
+body.dark-theme .border-gray-200,
+body.dark-theme .border-gray-200\/80,
+body.dark-theme .\!border-gray-200\/80,
+body.dark-theme .border-gray-100,
+body.dark-theme .border-blue-100,
+body.dark-theme .border-indigo-100\/80,
+body.dark-theme .border-amber-200 {
+  border-color: #334155 !important;
+}
