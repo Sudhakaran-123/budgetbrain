@@ -547,8 +547,34 @@ const AIInsights = () => {
                     showIcon
                     className="!rounded-xl"
                   />
-                  <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 text-sm">
-                    {analysisResult.summary || analysisResult.insights?.summary}
+                  <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 text-sm space-y-3">
+                    <p className="font-semibold m-0">
+                      {analysisResult.summary || analysisResult.insights?.summary}
+                    </p>
+                    {(analysisResult.insights?.length > 0 || analysisResult.insights?.insights?.length > 0) && (
+                      <ul className="list-disc pl-5 space-y-1 m-0 text-xs text-gray-700">
+                        {(Array.isArray(analysisResult.insights)
+                          ? analysisResult.insights
+                          : analysisResult.insights?.insights || []
+                        ).map((item: string, idx: number) => (
+                          <li key={idx}>{item}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {(analysisResult.recommendations?.length > 0 || analysisResult.insights?.recommendations?.length > 0) && (
+                      <div className="pt-2 border-t border-gray-200/70">
+                        <span className="text-xs font-bold text-gray-800 block mb-1">
+                          Practical Recommendations:
+                        </span>
+                        <ul className="list-disc pl-5 space-y-1 m-0 text-xs text-gray-700">
+                          {(analysisResult.recommendations || analysisResult.insights?.recommendations || []).map(
+                            (rec: string, idx: number) => (
+                              <li key={idx}>{rec}</li>
+                            )
+                          )}
+                        </ul>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -654,7 +680,7 @@ const AIInsights = () => {
                 label: (
                   <span className="font-semibold text-gray-700 flex items-center gap-2 text-xs">
                     <CodeOutlined className="text-blue-600" />
-                    <span>View Exact Prompt Data Fed to Ollama</span>
+                    <span>View Exact Anonymized Prompt Data Fed to AI</span>
                     <Tag color="default" className="text-[10px]">
                       Deterministic Input
                     </Tag>
