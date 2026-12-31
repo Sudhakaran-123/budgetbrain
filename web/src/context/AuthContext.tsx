@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import request from "../utils/request";
+import { useTheme, ThemePreference } from "./ThemeContext";
 
 export interface User {
   uid: string;
@@ -8,6 +9,8 @@ export interface User {
   fullName: string;
   currency?: string;
   dateFormat?: string;
+  timezone?: string;
+  language?: string;
   theme?: string;
   notificationsEnabled?: boolean;
   aiConsent?: boolean;
@@ -39,6 +42,7 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { setThemeMode } = useTheme();
   const [user, setUser] = useState<User | null>(() => {
     const savedUser = localStorage.getItem("user");
     return savedUser ? JSON.parse(savedUser) : null;
@@ -69,6 +73,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(normalizedUser);
         localStorage.setItem("user", JSON.stringify(normalizedUser));
         setIsLoggedIn(true);
+        if (
+          normalizedUser.theme === "light" ||
+          normalizedUser.theme === "dark" ||
+          normalizedUser.theme === "system"
+        ) {
+          setThemeMode(normalizedUser.theme as ThemePreference);
+        }
       }
     } catch (err: any) {
       if (err?.response?.status === 401) {
@@ -102,6 +113,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem("user", JSON.stringify(normalizedUser));
     setUser(normalizedUser);
     setIsLoggedIn(true);
+    if (
+      normalizedUser.theme === "light" ||
+      normalizedUser.theme === "dark" ||
+      normalizedUser.theme === "system"
+    ) {
+      setThemeMode(normalizedUser.theme as ThemePreference);
+    }
   };
 
   const logout = async () => {

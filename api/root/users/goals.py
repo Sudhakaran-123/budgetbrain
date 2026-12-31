@@ -15,6 +15,37 @@ class FinancialGoals(Resource):
     @jwt_required()
     def get(self):
         userId = get_jwt_identity()
+        goalId = flask_request.args.get("_id")
+        if goalId:
+            g = mdb.goals.find_one({"_id": goalId, "userId": userId, "status": {"$ne": "removed"}})
+            if not g:
+                return {"status": 0, "msg": "Savings goal not found"}, 404
+            targetAmount = float(g.get("targetAmount", 0))
+            currentAmount = float(g.get("currentAmount", 0))
+            remainingAmount = max(0.0, targetAmount - currentAmount)
+            percentage = round((currentAmount / targetAmount) * 100, 1) if targetAmount > 0 else 0.0
+            return {
+                "status": 1,
+                "msg": "Savings goal retrieved",
+                "payload": {
+                    "goal": {
+                        "_id": g.get("_id"),
+                        "title": g.get("title"),
+                        "goalName": g.get("goalName") or g.get("title"),
+                        "category": g.get("category", "Savings"),
+                        "targetAmount": targetAmount,
+                        "currentAmount": currentAmount,
+                        "remainingAmount": remainingAmount,
+                        "percentage": min(100.0, percentage),
+                        "targetDate": str(g.get("targetDate", ""))[:10],
+                        "status": "completed" if currentAmount >= targetAmount and targetAmount > 0 else g.get("status", "active"),
+                        "notes": g.get("notes", ""),
+                        "description": g.get("description") or g.get("notes", ""),
+                        "createdAt": str(g.get("createdAt", "")),
+                    }
+                },
+            }
+
         goals = list(
             mdb.goals.find({"userId": userId, "status": {"$ne": "removed"}}).sort([("createdAt", -1)])
         )
@@ -34,6 +65,7 @@ class FinancialGoals(Resource):
             formatted.append({
                 "_id": g.get("_id"),
                 "title": g.get("title"),
+                "goalName": g.get("goalName") or g.get("title"),
                 "category": g.get("category", "Savings"),
                 "targetAmount": targetAmount,
                 "currentAmount": currentAmount,
@@ -42,6 +74,7 @@ class FinancialGoals(Resource):
                 "targetDate": str(g.get("targetDate", ""))[:10],
                 "status": "completed" if currentAmount >= targetAmount and targetAmount > 0 else g.get("status", "active"),
                 "notes": g.get("notes", ""),
+                "description": g.get("description") or g.get("notes", ""),
                 "createdAt": str(g.get("createdAt", "")),
             })
 
@@ -116,8 +149,47 @@ class FinancialGoals(Resource):
             )
             return {"status": 1, "msg": "Contribution added to savings goal", "payload": {"currentAmount": newCurrent}}
 
+        # Handle withdrawal from existing goal
+        if actionType == "withdraw":
+            goalId = data.get("_id")
+            try:
+                amount = float(data.get("amount", 0))
+            except (ValueError, TypeError):
+                amount = 0.0
+
+            if not goalId or amount <= 0:
+                return {"status": 0, "msg": "Goal ID and positive withdrawal amount are required"}, 400
+
+            goal = mdb.goals.find_one({"_id": goalId, "userId": userId, "status": {"$ne": "removed"}})
+            if not goal:
+                return {"status": 0, "msg": "Savings goal not found"}, 404
+
+            currentAmt = float(goal.get("currentAmount", 0))
+            if amount > currentAmt:
+                return {"status": 0, "msg": f"Cannot withdraw ₹{amount:,.2f} (available: ₹{currentAmt:,.2f})"}, 400
+
+            newCurrent = round(currentAmt - amount, 2)
+            target = float(goal.get("targetAmount", 0))
+            newStatus = "completed" if newCurrent >= target and target > 0 else "active"
+            now = datetime.datetime.now()
+
+            mdb.goals.update_one(
+                {"_id": goalId, "userId": userId},
+                {"$set": {"currentAmount": newCurrent, "status": newStatus, "updatedAt": now}},
+            )
+
+            logAuditActivity(
+                userId=userId,
+                actorRole="user",
+                action="goal_withdrawal",
+                entityType="goal",
+                entityId=goalId,
+                metadata={"amount": amount, "newCurrent": newCurrent},
+            )
+            return {"status": 1, "msg": "Withdrawal completed successfully", "payload": {"currentAmount": newCurrent}}
+
         # Create or update savings goal
-        title = str(data.get("title", "")).strip()
+        title = str(data.get("title") or data.get("goalName") or "").strip()
         if not title or len(title) < 2:
             return {"status": 0, "msg": "Goal title must be at least 2 characters"}, 400
 
@@ -139,7 +211,7 @@ class FinancialGoals(Resource):
         now = datetime.datetime.now()
         goalId = data.get("_id")
         category = str(data.get("category", "Savings")).strip() or "Savings"
-        notes = str(data.get("notes", "")).strip()
+        notes = str(data.get("notes") if data.get("notes") is not None else data.get("description", "")).strip()
 
         if goalId and goalId != "new":
             res = mdb.goals.update_one(
@@ -147,11 +219,13 @@ class FinancialGoals(Resource):
                 {
                     "$set": {
                         "title": title,
+                        "goalName": title,
                         "category": category,
                         "targetAmount": targetAmount,
                         "currentAmount": currentAmount,
                         "targetDate": targetDate,
                         "notes": notes,
+                        "description": notes,
                         "status": "completed" if currentAmount >= targetAmount else "active",
                         "updatedAt": now,
                     }
@@ -166,11 +240,13 @@ class FinancialGoals(Resource):
                 "_id": savedId,
                 "userId": userId,
                 "title": title,
+                "goalName": title,
                 "category": category,
                 "targetAmount": targetAmount,
                 "currentAmount": currentAmount,
                 "targetDate": targetDate,
                 "notes": notes,
+                "description": notes,
                 "status": "completed" if currentAmount >= targetAmount else "active",
                 "createdAt": now,
                 "updatedAt": now,

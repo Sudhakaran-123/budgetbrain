@@ -1,5 +1,7 @@
+import csv
 import datetime
 import hashlib
+import io
 import secrets
 import smtplib
 from email.message import EmailMessage
@@ -289,6 +291,8 @@ class CurrentUserProfile(Resource):
                     "fullName": fullName,
                     "currency": user.get("currency", "INR"),
                     "dateFormat": user.get("dateFormat", "DD/MM/YYYY"),
+                    "timezone": user.get("timezone", "Asia/Kolkata"),
+                    "language": user.get("language", "en"),
                     "theme": user.get("theme", "light"),
                     "notificationsEnabled": user.get("notificationsEnabled", True),
                     "aiConsent": user.get("aiConsent", False),
@@ -305,6 +309,22 @@ class UpdateUserProfile(Resource):
     def put(self):
         uid = get_jwt_identity()
         inputData = flask_request.get_json(silent=True) or {}
+
+        if inputData.get("actionType") == "clear_ai_history":
+            now = datetime.datetime.now()
+            mdb.ai_insights.update_many(
+                {"$or": [{"userId": uid}, {"user_id": uid}], "status": {"$ne": "removed"}},
+                {"$set": {"status": "removed", "deletedAt": now, "updatedAt": now}},
+            )
+            logAuditActivity(
+                userId=uid,
+                actorRole="user",
+                action="clear_ai_history",
+                entityType="ai_insights",
+                entityId=uid,
+            )
+            return {"status": 1, "msg": "AI conversation and insights history cleared"}
+
         try:
             profileData = UpdateProfileSchema().load(inputData)
         except ValidationError as err:
@@ -321,7 +341,7 @@ class UpdateUserProfile(Resource):
         if profileData.get("fullName"):
             updateFields["fullName"] = profileData["fullName"].strip()
 
-        for prefKey in ["currency", "dateFormat", "theme", "notificationsEnabled", "aiConsent"]:
+        for prefKey in ["currency", "dateFormat", "timezone", "language", "theme", "notificationsEnabled", "aiConsent"]:
             if prefKey in profileData:
                 updateFields[prefKey] = profileData[prefKey]
 
@@ -349,6 +369,8 @@ class UpdateUserProfile(Resource):
                 "fullName": updateFields.get("fullName", user.get("fullName")),
                 "currency": updateFields.get("currency", user.get("currency", "INR")),
                 "dateFormat": updateFields.get("dateFormat", user.get("dateFormat", "DD/MM/YYYY")),
+                "timezone": updateFields.get("timezone", user.get("timezone", "Asia/Kolkata")),
+                "language": updateFields.get("language", user.get("language", "en")),
                 "theme": updateFields.get("theme", user.get("theme", "light")),
                 "notificationsEnabled": updateFields.get("notificationsEnabled", user.get("notificationsEnabled", True)),
                 "aiConsent": updateFields.get("aiConsent", user.get("aiConsent", False)),
@@ -514,10 +536,94 @@ class ExportUserData(Resource):
     @jwt_required()
     def get(self):
         uid = get_jwt_identity()
-        userFilter = {"$or": [{"userId": uid}, {"user_id": uid}]}
+        args = flask_request.args
+        module = (args.get("module") or "all").strip().lower()
+        exportFormat = (args.get("format") or "json").strip().lower()
+        startStr = (args.get("startDate") or "").strip()[:10]
+        endStr = (args.get("endDate") or "").strip()[:10]
+
         user = mdb.users.find_one({"_id": uid}, {"password": 0})
         if not user:
             return {"status": 0, "msg": "User not found"}, 404
+
+        dateFilter = {}
+        try:
+            if startStr:
+                dateFilter["$gte"] = datetime.datetime.strptime(startStr, "%Y-%m-%d")
+            if endStr:
+                dateFilter["$lte"] = datetime.datetime.strptime(endStr, "%Y-%m-%d").replace(hour=23, minute=59, second=59)
+        except ValueError:
+            return {"status": 0, "msg": "Invalid date range format (expected YYYY-MM-DD)"}, 400
+
+        if dateFilter.get("$gte") and dateFilter.get("$lte") and dateFilter["$gte"] > dateFilter["$lte"]:
+            return {"status": 0, "msg": "startDate cannot be after endDate"}, 400
+
+        userFilter = {"$or": [{"userId": uid}, {"user_id": uid}], "status": {"$ne": "removed"}}
+        txQuery = dict(userFilter)
+        if dateFilter:
+            txQuery["date"] = dateFilter
+
+        def _clean(docs):
+            cleaned = []
+            for d in docs:
+                item = {}
+                for k, v in d.items():
+                    if k in ["password", "tokenHash", "user_id"]:
+                        continue
+                    item[k] = str(v) if isinstance(v, datetime.datetime) else v
+                cleaned.append(item)
+            return cleaned
+
+        moduleMap = {
+            "transactions": _clean(mdb.transactions.find(txQuery)),
+            "budgets": _clean(mdb.budgets.find(userFilter)),
+            "goals": _clean(mdb.goals.find({"userId": uid, "status": {"$ne": "removed"}})),
+            "bills": _clean(mdb.bill_reminders.find({"userId": uid, "status": {"$ne": "removed"}})),
+            "recurring": _clean(mdb.recurringTransactions.find({"userId": uid, "status": {"$ne": "removed"}})),
+            "categories": _clean(mdb.categories.find({"userId": uid, "status": {"$ne": "removed"}})),
+        }
+
+        logAuditActivity(
+            userId=uid,
+            actorRole=user.get("role", "user"),
+            action="data_exported",
+            entityType="export",
+            entityId=module,
+            metadata={"format": exportFormat, "module": module},
+        )
+
+        if exportFormat == "csv":
+            output = io.StringIO()
+            writer = csv.writer(output)
+            if module != "all" and module in moduleMap:
+                rows = moduleMap[module]
+                if rows:
+                    headers = list(rows[0].keys())
+                    writer.writerow(headers)
+                    for r in rows:
+                        writer.writerow([r.get(h, "") for h in headers])
+                else:
+                    writer.writerow(["message"])
+                    writer.writerow(["No records found"])
+            else:
+                writer.writerow(["module", "id", "title_or_category", "amount", "date", "status"])
+                for modName, rows in moduleMap.items():
+                    for r in rows:
+                        writer.writerow([
+                            modName,
+                            r.get("_id", ""),
+                            r.get("billName") or r.get("title") or r.get("name") or r.get("category") or "",
+                            r.get("amount") or r.get("budgetAmount") or r.get("targetAmount") or "",
+                            r.get("date") or r.get("dueDate") or r.get("targetDate") or r.get("createdAt") or "",
+                            r.get("status", ""),
+                        ])
+            resp = make_response(output.getvalue(), 200)
+            resp.headers["Content-Type"] = "text/csv; charset=utf-8"
+            resp.headers["Content-Disposition"] = f"attachment; filename=budgetbrain_{module}_{datetime.date.today()}.csv"
+            return resp
+
+        if module != "all" and module in moduleMap:
+            return {"status": 1, "msg": "Data exported successfully", "payload": {module: moduleMap[module]}}
 
         exportPayload = {
             "exportedAt": str(datetime.datetime.now()),
@@ -526,12 +632,9 @@ class ExportUserData(Resource):
                 "email": user.get("email"),
                 "fullName": user.get("fullName"),
                 "currency": user.get("currency", "INR"),
+                "timezone": user.get("timezone", "Asia/Kolkata"),
             },
-            "transactions": list(mdb.transactions.find(userFilter)),
-            "budgets": list(mdb.budgets.find(userFilter)),
-            "categories": list(mdb.categories.find({"userId": uid})),
-            "goals": list(mdb.goals.find({"userId": uid})),
-            "recurringTransactions": list(mdb.recurringTransactions.find({"userId": uid})),
+            **moduleMap,
         }
         return {"status": 1, "msg": "Data exported successfully", "payload": exportPayload}
 
@@ -551,6 +654,7 @@ class DeleteAccount(Resource):
         mdb.budgets.update_many(userFilter, softDeleteSet)
         mdb.categories.update_many({"userId": uid}, softDeleteSet)
         mdb.goals.update_many({"userId": uid}, softDeleteSet)
+        mdb.bill_reminders.update_many({"userId": uid}, softDeleteSet)
         mdb.recurringTransactions.update_many({"userId": uid}, softDeleteSet)
         mdb.notifications.update_many(userFilter, softDeleteSet)
         mdb.ai_insights.update_many(userFilter, softDeleteSet)

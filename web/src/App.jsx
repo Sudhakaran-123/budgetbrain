@@ -19,7 +19,12 @@ import UserDashboard from "./pages/user/dashboard";
 import Transactions from "./pages/user/transactions";
 import Budgets from "./pages/user/budgets";
 import Goals from "./pages/user/goals";
+import BillReminders from "./pages/user/bills";
 import Recurring from "./pages/user/recurring";
+import FinancialCalendar from "./pages/user/calendar";
+import SpendingComparison from "./pages/user/comparison";
+import CategoriesPage from "./pages/user/categories";
+import NotificationsPage from "./pages/user/notifications";
 import Analytics from "./pages/user/analytics";
 import AIInsights from "./pages/user/aiInsights";
 import Profile from "./pages/user/profile";
@@ -55,7 +60,12 @@ const App = () => {
                 <Route path="/user/transactions" element={<Transactions />} />
                 <Route path="/user/budgets" element={<Budgets />} />
                 <Route path="/user/goals" element={<Goals />} />
+                <Route path="/user/bills" element={<BillReminders />} />
                 <Route path="/user/recurring" element={<Recurring />} />
+                <Route path="/user/calendar" element={<FinancialCalendar />} />
+                <Route path="/user/comparison" element={<SpendingComparison />} />
+                <Route path="/user/categories" element={<CategoriesPage />} />
+                <Route path="/user/notifications" element={<NotificationsPage />} />
                 <Route path="/user/analytics" element={<Analytics />} />
                 <Route path="/user/ai-insights" element={<AIInsights />} />
                 <Route path="/user/profile" element={<Profile />} />

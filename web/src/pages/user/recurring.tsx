@@ -12,15 +12,16 @@ import {
   Select,
   DatePicker,
   Popconfirm,
+  Tabs,
   message,
   Alert,
 } from "antd";
 import {
-  SyncOutlined,
   PlusOutlined,
   EditOutlined,
   DeleteOutlined,
   PlayCircleOutlined,
+  PauseCircleOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import {
@@ -29,6 +30,7 @@ import {
   getRecurringList,
   processDueRecurring,
   saveRecurring,
+  toggleRecurringStatus,
 } from "./service";
 
 const Recurring: React.FC = () => {
@@ -41,6 +43,7 @@ const Recurring: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [statusTab, setStatusTab] = useState("all");
   const [form] = Form.useForm();
 
   const fetchAll = async () => {
@@ -72,11 +75,14 @@ const Recurring: React.FC = () => {
     if (record) {
       setEditingItem(record);
       form.setFieldsValue({
+        title: record.title || record.description || record.category,
         type: record.type,
         amount: record.amount,
         category: record.category,
         paymentMethod: record.paymentMethod || "UPI",
         frequency: record.frequency,
+        startDate: record.startDate ? dayjs(record.startDate) : dayjs(),
+        endDate: record.endDate ? dayjs(record.endDate) : null,
         nextPaymentDate: record.nextPaymentDate ? dayjs(record.nextPaymentDate) : dayjs(),
         status: record.status || "active",
         description: record.description || "",
@@ -88,6 +94,7 @@ const Recurring: React.FC = () => {
         type: "expense",
         paymentMethod: "UPI",
         frequency: "monthly",
+        startDate: dayjs(),
         nextPaymentDate: dayjs(),
         status: "active",
       });
@@ -100,11 +107,14 @@ const Recurring: React.FC = () => {
     try {
       const res: any = await saveRecurring({
         _id: editingItem?._id || "new",
+        title: values.title || values.category,
         type: values.type,
         amount: Number(values.amount),
         category: values.category,
         paymentMethod: values.paymentMethod,
         frequency: values.frequency,
+        startDate: values.startDate ? values.startDate.format("YYYY-MM-DD") : values.nextPaymentDate.format("YYYY-MM-DD"),
+        endDate: values.endDate ? values.endDate.format("YYYY-MM-DD") : "",
         nextPaymentDate: values.nextPaymentDate.format("YYYY-MM-DD"),
         status: values.status,
         description: values.description || "",
@@ -150,14 +160,29 @@ const Recurring: React.FC = () => {
     }
   };
 
+  const handleToggleStatus = async (r: any) => {
+    const nextStatus = r.status === "paused" ? "active" : "paused";
+    try {
+      const res: any = await toggleRecurringStatus(r._id, nextStatus);
+      if (res?.data?.status === 1) {
+        message.success(`Recurring rule ${nextStatus}`);
+        fetchAll();
+      }
+    } catch {
+      message.error("Failed to update status");
+    }
+  };
+
   const columns = [
     {
-      title: "Category & Description",
+      title: "Title & Category",
       key: "category",
       render: (_: any, r: any) => (
         <div>
-          <div className="font-semibold text-gray-900">{r.category}</div>
-          <div className="text-xs text-gray-500">{r.description || "Scheduled entry"}</div>
+          <div className="font-semibold text-gray-900">{r.title || r.category}</div>
+          <div className="text-xs text-gray-500">
+            {r.category} {r.description ? `• ${r.description}` : ""}
+          </div>
         </div>
       ),
     },
@@ -215,6 +240,15 @@ const Recurring: React.FC = () => {
       key: "actions",
       render: (_: any, r: any) => (
         <Space size="small">
+          {r.status !== "completed" && (
+            <Button
+              type="text"
+              size="small"
+              icon={r.status === "paused" ? <PlayCircleOutlined className="text-emerald-600" /> : <PauseCircleOutlined className="text-amber-600" />}
+              onClick={() => handleToggleStatus(r)}
+              title={r.status === "paused" ? "Resume" : "Pause"}
+            />
+          )}
           <Button
             type="text"
             size="small"
@@ -274,8 +308,17 @@ const Recurring: React.FC = () => {
       )}
 
       <Card className="rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
+        <Tabs
+          activeKey={statusTab}
+          onChange={setStatusTab}
+          items={[
+            { key: "all", label: `All (${items.length})` },
+            { key: "active", label: `Active (${items.filter((i) => i.status === "active").length})` },
+            { key: "paused", label: `Paused (${items.filter((i) => i.status === "paused").length})` },
+          ]}
+        />
         <Table
-          dataSource={items}
+          dataSource={statusTab === "all" ? items : items.filter((i) => i.status === statusTab)}
           columns={columns}
           rowKey="_id"
           loading={loading}
@@ -294,6 +337,9 @@ const Recurring: React.FC = () => {
         destroyOnClose
       >
         <Form form={form} layout="vertical" onFinish={handleSave} requiredMark={false}>
+          <Form.Item name="title" label="Schedule Title" rules={[{ required: true, message: "Enter a title" }]}>
+            <Input placeholder="e.g. House Rent, Netflix, Monthly Salary" />
+          </Form.Item>
           <Form.Item name="type" label="Type" rules={[{ required: true }]}>
             <Select
               options={[
@@ -324,7 +370,13 @@ const Recurring: React.FC = () => {
               ]}
             />
           </Form.Item>
-          <Form.Item name="nextPaymentDate" label="Next Payment Date" rules={[{ required: true }]}>
+          <Form.Item name="startDate" label="Start Date" rules={[{ required: true }]}>
+            <DatePicker className="w-full" format="YYYY-MM-DD" />
+          </Form.Item>
+          <Form.Item name="endDate" label="End Date (Optional)">
+            <DatePicker className="w-full" format="YYYY-MM-DD" />
+          </Form.Item>
+          <Form.Item name="nextPaymentDate" label="Next Execution Date" rules={[{ required: true }]}>
             <DatePicker className="w-full" format="YYYY-MM-DD" />
           </Form.Item>
           <Form.Item name="status" label="Status">

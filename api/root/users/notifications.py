@@ -3,6 +3,8 @@ from flask_restful import Resource
 from flask import request as flask_request
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from root.db import mongo
+from root.libs.audit_logger import logAuditActivity
+from root.users.bills import checkAndGenerateBillReminders
 
 mdb = mongo.db
 
@@ -11,28 +13,38 @@ class UserNotifications(Resource):
     @jwt_required()
     def get(self):
         userId = get_jwt_identity()
+        checkAndGenerateBillReminders(userId)
+
+        filterMode = (flask_request.args.get("filter") or "all").strip().lower()
         userFilter = {"$or": [{"userId": userId}, {"user_id": userId}], "status": {"$ne": "removed"}}
+        if filterMode == "unread":
+            userFilter["isRead"] = False
+        elif filterMode == "read":
+            userFilter["isRead"] = True
 
         notificationsCursor = (
             mdb.notifications.find(userFilter)
             .sort([("createdAt", -1), ("created_at", -1)])
-            .limit(20)
+            .limit(50)
         )
         notifList = []
-        unreadCount = 0
-
         for n in notificationsCursor:
             isRead = n.get("isRead", False)
-            if not isRead:
-                unreadCount += 1
             notifList.append({
                 "_id": n.get("_id"),
                 "title": n.get("title"),
                 "message": n.get("message"),
                 "type": n.get("type", "info"),
+                "relatedId": (n.get("metadata") or {}).get("relatedId"),
                 "isRead": isRead,
                 "createdAt": str(n.get("createdAt") or n.get("created_at") or ""),
             })
+
+        unreadCount = mdb.notifications.count_documents({
+            "$or": [{"userId": userId}, {"user_id": userId}],
+            "status": {"$ne": "removed"},
+            "isRead": False,
+        })
 
         return {
             "status": 1,
@@ -64,6 +76,14 @@ class UserNotifications(Resource):
                 {"$set": {"isRead": True}},
             )
 
+        logAuditActivity(
+            userId=userId,
+            actorRole="user",
+            action="notification_read",
+            entityType="notification",
+            entityId=notifId or "all",
+        )
+
         return {
             "status": 1,
             "class": "success",
@@ -91,6 +111,14 @@ class UserNotifications(Resource):
                 {"_id": notifId, "$or": [{"userId": userId}, {"user_id": userId}]},
                 {"$set": {"status": "removed", "deletedAt": now}},
             )
+
+        logAuditActivity(
+            userId=userId,
+            actorRole="user",
+            action="notification_deleted",
+            entityType="notification",
+            entityId=notifId,
+        )
 
         return {
             "status": 1,

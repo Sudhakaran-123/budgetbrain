@@ -29,6 +29,9 @@ import {
   UploadOutlined,
   TagsOutlined,
   PaperClipOutlined,
+  FilePdfOutlined,
+  EyeOutlined,
+  CloseCircleOutlined,
 } from "@ant-design/icons";
 import {
   createCustomCategory,
@@ -105,6 +108,8 @@ const Transactions = () => {
   const [importing, setImporting] = useState<boolean>(false);
 
   const [receiptInfo, setReceiptInfo] = useState<any>(null);
+  const [receiptLocalPreview, setReceiptLocalPreview] = useState<string | null>(null);
+  const [receiptImageError, setReceiptImageError] = useState<boolean>(false);
   const [uploadingReceipt, setUploadingReceipt] = useState<boolean>(false);
 
   const fetchCategories = async () => {
@@ -240,10 +245,27 @@ const Transactions = () => {
     }
   };
 
+  const isPdfReceipt = (info: any) => {
+    if (!info) return false;
+    const contentType = String(info.contentType || "").toLowerCase();
+    const fileName = String(info.fileName || "").toLowerCase();
+    const urlPath = String(info.receiptUrl || "").toLowerCase().split("?")[0];
+    return contentType.includes("pdf") || fileName.endsWith(".pdf") || urlPath.endsWith(".pdf");
+  };
+
   const showDrawer = (record: any = null) => {
+    setReceiptImageError(false);
+    setReceiptLocalPreview(null);
     if (record) {
       setEditingRecord(record);
-      setReceiptInfo(record.receiptMetadata || null);
+      setReceiptInfo(
+        record.receiptMetadata || record.receiptUrl
+          ? {
+              ...(record.receiptMetadata || {}),
+              receiptUrl: record.receiptUrl || record.receiptMetadata?.receiptUrl,
+            }
+          : null
+      );
       form.setFieldsValue({
         type: record.type,
         amount: record.amount,
@@ -719,14 +741,18 @@ const Transactions = () => {
             <Upload
               showUploadList={false}
               accept=".png,.jpg,.jpeg,.webp,.pdf"
+              className="w-full [&_.ant-upload]:w-full"
               customRequest={async ({ file, onSuccess, onError }: any) => {
                 setUploadingReceipt(true);
+                setReceiptImageError(false);
                 try {
                   const fd = new FormData();
                   fd.append("file", file);
                   fd.append("transactionId", editingRecord?._id || "new");
                   const res: any = await uploadTransactionReceipt(fd);
                   if (res?.data?.status === 1) {
+                    const localUrl = file instanceof File ? URL.createObjectURL(file) : null;
+                    setReceiptLocalPreview(localUrl);
                     setReceiptInfo({
                       ...res.data.payload.receiptMetadata,
                       receiptUrl: res.data.payload.receiptUrl,
@@ -745,19 +771,76 @@ const Transactions = () => {
                 }
               }}
             >
-              <Button icon={<PaperClipOutlined />} loading={uploadingReceipt} block className="!rounded-lg">
-                {receiptInfo ? `Attached: ${receiptInfo.fileName}` : "Upload Receipt (PNG/JPG/PDF, max 2MB)"}
+              <Button
+                icon={<PaperClipOutlined />}
+                loading={uploadingReceipt}
+                block
+                className="!rounded-lg w-full flex items-center justify-center overflow-hidden"
+              >
+                <span className="truncate">
+                  {receiptInfo ? `Attached: ${receiptInfo.fileName}` : "Upload Receipt (PNG/JPG/PDF, max 2MB)"}
+                </span>
               </Button>
             </Upload>
-            {receiptInfo?.receiptUrl && (
-              <div className="mt-2">
-                <img
-                  src={receiptInfo.receiptUrl}
-                  alt="Receipt preview"
-                  className="max-h-36 rounded-lg border border-gray-200 object-contain"
-                />
-              </div>
-            )}
+            {receiptInfo && (() => {
+              const previewSrc = receiptLocalPreview || receiptInfo.receiptUrl;
+              const isPdf = isPdfReceipt(receiptInfo);
+              const sizeKb = receiptInfo.fileSize ? `${(receiptInfo.fileSize / 1024).toFixed(1)} KB` : "";
+              return (
+                <div className="mt-2 rounded-lg border border-gray-200 bg-gray-50 p-2.5">
+                  {!isPdf && previewSrc && !receiptImageError ? (
+                    <img
+                      src={previewSrc}
+                      alt="Receipt preview"
+                      onError={() => setReceiptImageError(true)}
+                      className="max-h-36 w-full rounded-md object-contain bg-white"
+                    />
+                  ) : (
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {isPdf ? (
+                        <FilePdfOutlined className="text-red-500 text-xl shrink-0" />
+                      ) : (
+                        <PaperClipOutlined className="text-blue-500 text-lg shrink-0" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-medium text-gray-800 truncate">
+                          {receiptInfo.fileName || "Attached receipt"}
+                        </div>
+                        <div className="text-[11px] text-gray-500">
+                          {isPdf ? "PDF Document" : "Attachment"}
+                          {sizeKb ? ` • ${sizeKb}` : ""}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+                    {previewSrc ? (
+                      <a
+                        href={previewSrc}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-blue-600 hover:underline"
+                      >
+                        <EyeOutlined /> {isPdf ? "Open PDF" : "Open Full Preview"}
+                      </a>
+                    ) : (
+                      <span className="text-gray-400">Preview stored as metadata</span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReceiptInfo(null);
+                        setReceiptLocalPreview(null);
+                        setReceiptImageError(false);
+                      }}
+                      className="inline-flex items-center gap-1 text-red-500 hover:text-red-700"
+                    >
+                      <CloseCircleOutlined /> Remove
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </Form.Item>
         </Form>
       </Drawer>

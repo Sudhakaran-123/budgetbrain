@@ -14,6 +14,7 @@ import {
   Switch,
   Popconfirm,
   Divider,
+  DatePicker,
 } from "antd";
 import {
   UserOutlined,
@@ -23,22 +24,26 @@ import {
   SettingOutlined,
   DownloadOutlined,
   DeleteOutlined,
+  LogoutOutlined,
 } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import {
+  clearAIHistory,
   deleteUserAccount,
   exportUserData,
   updateUserProfile,
 } from "./service";
+
+const { RangePicker } = DatePicker;
 
 const { Title, Text } = Typography;
 
 const Profile = () => {
   const navigate = useNavigate();
   const { user, updateUser, logout } = useAuth();
-  const { isDark, setThemeMode } = useTheme();
+  const { themePreference, setThemeMode } = useTheme();
   const [profileForm] = Form.useForm();
   const [prefsForm] = Form.useForm();
   const [passwordForm] = Form.useForm();
@@ -46,6 +51,10 @@ const Profile = () => {
   const [updatingPrefs, setUpdatingPrefs] = useState(false);
   const [updatingPassword, setUpdatingPassword] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportModule, setExportModule] = useState("all");
+  const [exportFormat, setExportFormat] = useState<"json" | "csv">("csv");
+  const [exportRange, setExportRange] = useState<any>(null);
+  const [clearingAi, setClearingAi] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -56,12 +65,14 @@ const Profile = () => {
       prefsForm.setFieldsValue({
         currency: user.currency || "INR",
         dateFormat: user.dateFormat || "DD/MM/YYYY",
-        theme: user.theme || (isDark ? "dark" : "light"),
+        timezone: user.timezone || "Asia/Kolkata",
+        language: user.language || "en",
+        theme: user.theme || themePreference || "light",
         notificationsEnabled: user.notificationsEnabled !== false,
         aiConsent: !!user.aiConsent,
       });
     }
-  }, [user, profileForm, prefsForm, isDark]);
+  }, [user, profileForm, prefsForm, themePreference]);
 
   const handleSavePreferences = async (values: any) => {
     setUpdatingPrefs(true);
@@ -86,24 +97,53 @@ const Profile = () => {
   const handleExportData = async () => {
     setExporting(true);
     try {
-      const res: any = await exportUserData();
-      if (res?.data?.status === 1) {
+      const params: any = { module: exportModule, format: exportFormat };
+      if (exportRange?.[0] && exportRange?.[1]) {
+        params.startDate = exportRange[0].format("YYYY-MM-DD");
+        params.endDate = exportRange[1].format("YYYY-MM-DD");
+      }
+      const res: any = await exportUserData(params);
+      if (exportFormat === "csv") {
+        const blob = new Blob([res.data], { type: "text/csv;charset=utf-8;" });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `budgetbrain_${exportModule}_${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        message.success("CSV exported successfully!");
+      } else if (res?.data?.status === 1) {
         const blob = new Blob([JSON.stringify(res.data.payload, null, 2)], {
           type: "application/json",
         });
         const url = window.URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = `budgetbrain_export_${new Date().toISOString().slice(0, 10)}.json`;
+        link.download = `budgetbrain_${exportModule}_${new Date().toISOString().slice(0, 10)}.json`;
         document.body.appendChild(link);
         link.click();
         link.remove();
-        message.success("Complete account data exported!");
+        message.success("JSON exported successfully!");
       }
     } catch {
       message.error("Failed to export data");
     } finally {
       setExporting(false);
+    }
+  };
+
+  const handleClearAiHistory = async () => {
+    setClearingAi(true);
+    try {
+      const res: any = await clearAIHistory();
+      if (res?.data?.status === 1) {
+        message.success("AI conversation & insights history cleared!");
+      }
+    } catch {
+      message.error("Failed to clear AI history");
+    } finally {
+      setClearingAi(false);
     }
   };
 
@@ -351,6 +391,32 @@ const Profile = () => {
                     options={[
                       { label: "Light Theme", value: "light" },
                       { label: "Dark Theme", value: "dark" },
+                      { label: "System Default", value: "system" },
+                    ]}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12}>
+                <Form.Item label="Timezone" name="timezone">
+                  <Select
+                    showSearch
+                    options={[
+                      { label: "Asia/Kolkata (IST)", value: "Asia/Kolkata" },
+                      { label: "UTC", value: "UTC" },
+                      { label: "America/New_York (EST)", value: "America/New_York" },
+                      { label: "Europe/London (GMT)", value: "Europe/London" },
+                      { label: "Asia/Singapore (SGT)", value: "Asia/Singapore" },
+                    ]}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12}>
+                <Form.Item label="Language" name="language">
+                  <Select
+                    options={[
+                      { label: "English", value: "en" },
+                      { label: "Hindi", value: "hi" },
+                      { label: "Tamil", value: "ta" },
                     ]}
                   />
                 </Form.Item>
@@ -391,21 +457,82 @@ const Profile = () => {
           </Form>
         </Card>
 
-        {/* Data Export & Account Deletion */}
+        {/* Data Export & Privacy Controls */}
         <Card
-          title={<span className="font-bold text-gray-900">Data Portability &amp; Account Control</span>}
+          title={<span className="font-bold text-gray-900">Data Export, Privacy &amp; Account Control</span>}
           className="rounded-2xl border border-gray-100 shadow-xs"
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-4">
             <div>
-              <h4 className="font-semibold text-gray-900 m-0">Export All Personal Data</h4>
-              <p className="text-xs text-gray-500 m-0">
-                Download a complete JSON backup of your transactions, budgets, categories, goals, and recurring rules.
+              <h4 className="font-semibold text-gray-900 m-0">Export Personal Financial Data</h4>
+              <p className="text-xs text-gray-500 mt-1">
+                Download your records in CSV or JSON format, filtered by module and optional date range.
               </p>
+              <Row gutter={[12, 12]} className="mt-3">
+                <Col xs={24} sm={8}>
+                  <Select value={exportModule} onChange={setExportModule} className="w-full">
+                    <Select.Option value="all">Complete Financial Data</Select.Option>
+                    <Select.Option value="transactions">Transactions</Select.Option>
+                    <Select.Option value="budgets">Budgets</Select.Option>
+                    <Select.Option value="goals">Savings Goals</Select.Option>
+                    <Select.Option value="bills">Bill Reminders</Select.Option>
+                    <Select.Option value="recurring">Recurring Expenses</Select.Option>
+                    <Select.Option value="categories">Custom Categories</Select.Option>
+                  </Select>
+                </Col>
+                <Col xs={24} sm={6}>
+                  <Select value={exportFormat} onChange={setExportFormat} className="w-full">
+                    <Select.Option value="csv">CSV Format</Select.Option>
+                    <Select.Option value="json">JSON Format</Select.Option>
+                  </Select>
+                </Col>
+                <Col xs={24} sm={10}>
+                  <RangePicker
+                    value={exportRange}
+                    onChange={setExportRange}
+                    className="w-full"
+                    placeholder={["Start Date", "End Date"]}
+                  />
+                </Col>
+              </Row>
+              <div className="mt-3">
+                <Button type="primary" icon={<DownloadOutlined />} loading={exporting} onClick={handleExportData}>
+                  Download {exportFormat.toUpperCase()} Export
+                </Button>
+              </div>
             </div>
-            <Button icon={<DownloadOutlined />} loading={exporting} onClick={handleExportData}>
-              Export JSON
-            </Button>
+
+            <Divider />
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h4 className="font-semibold text-gray-900 m-0">Clear AI Conversation &amp; Insights History</h4>
+                <p className="text-xs text-gray-500 m-0">
+                  Remove saved Gemini / deterministic AI insight logs from your account.
+                </p>
+              </div>
+              <Popconfirm
+                title="Clear your AI history?"
+                okText="Clear History"
+                onConfirm={handleClearAiHistory}
+              >
+                <Button loading={clearingAi}>Clear AI History</Button>
+              </Popconfirm>
+            </div>
+
+            <Divider />
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h4 className="font-semibold text-gray-900 m-0">Active Session</h4>
+                <p className="text-xs text-gray-500 m-0">
+                  Sign out from your current 24-hour Redis-backed session on this device.
+                </p>
+              </div>
+              <Button icon={<LogoutOutlined />} onClick={async () => { await logout(); navigate("/login"); }}>
+                Logout Session
+              </Button>
+            </div>
           </div>
 
           <Divider />

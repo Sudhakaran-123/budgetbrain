@@ -23,6 +23,10 @@ import {
   MoonOutlined,
   DatabaseOutlined,
   BugOutlined,
+  CalendarOutlined,
+  SwapOutlined,
+  TagsOutlined,
+  ClockCircleOutlined,
 } from "@ant-design/icons";
 import { Outlet, useNavigate, useLocation, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -78,14 +82,39 @@ const AppLayout = () => {
       label: "Budgets",
     },
     {
+      key: "/user/ai-insights",
+      icon: <RobotOutlined />,
+      label: "AI Insights",
+    },
+    {
       key: "/user/goals",
       icon: <AimOutlined />,
       label: "Savings Goals",
     },
     {
+      key: "/user/bills",
+      icon: <ClockCircleOutlined />,
+      label: "Bill Reminders",
+    },
+    {
       key: "/user/recurring",
       icon: <SyncOutlined />,
-      label: "Recurring",
+      label: "Recurring Expenses",
+    },
+    {
+      key: "/user/calendar",
+      icon: <CalendarOutlined />,
+      label: "Financial Calendar",
+    },
+    {
+      key: "/user/comparison",
+      icon: <SwapOutlined />,
+      label: "Spending Comparison",
+    },
+    {
+      key: "/user/categories",
+      icon: <TagsOutlined />,
+      label: "Categories",
     },
     {
       key: "/user/analytics",
@@ -93,14 +122,14 @@ const AppLayout = () => {
       label: "Analytics",
     },
     {
-      key: "/user/ai-insights",
-      icon: <RobotOutlined />,
-      label: "AI Insights",
+      key: "/user/notifications",
+      icon: <BellOutlined />,
+      label: "Notifications",
     },
     {
       key: "/user/profile",
       icon: <UserOutlined />,
-      label: "Profile",
+      label: "Account Settings",
     },
   ];
 
@@ -200,10 +229,15 @@ const AppLayout = () => {
     if (path.includes("/transactions")) return "Transactions";
     if (path.includes("/budgets")) return "Category Budgets";
     if (path.includes("/goals")) return "Savings Goals";
-    if (path.includes("/recurring")) return "Recurring Transactions";
+    if (path.includes("/bills")) return "Bill Reminders";
+    if (path.includes("/recurring")) return "Recurring Expenses";
+    if (path.includes("/calendar")) return "Financial Calendar";
+    if (path.includes("/comparison")) return "Spending Comparison";
+    if (path.includes("/categories")) return "Categories";
+    if (path.includes("/notifications")) return "Notification Center";
     if (path.includes("/analytics")) return "Financial Analytics";
     if (path.includes("/ai-insights")) return "AI Spending Insights";
-    if (path.includes("/profile")) return "Account Profile";
+    if (path.includes("/profile")) return "Account Settings";
     if (path.includes("/admin/users")) return "User Management";
     if (path.includes("/admin/records")) return "Platform Records & AI Usage";
     if (path.includes("/admin/audit-logs")) return "System Audit Logs";

@@ -31,6 +31,9 @@ from root.users.budgets import (
 from root.users.categories import UserCategories
 from root.users.goals import FinancialGoals
 from root.users.recurring import RecurringTransactions
+from root.users.bills import BillReminders
+from root.users.calendar import FinancialCalendar
+from root.users.comparison import SpendingComparison
 from root.users.analytics import DashboardAnalytics
 from root.users.ai import AnalyzeSpending, AskAIFinancialQuestion
 from root.users.notifications import UserNotifications
@@ -77,6 +80,9 @@ users_api.add_resource(GetBudgetsList, "/server/api/get/budgets/list")
 users_api.add_resource(DeleteBudget, "/server/api/delete/budget")
 users_api.add_resource(FinancialGoals, "/server/api/goals")
 users_api.add_resource(RecurringTransactions, "/server/api/recurring")
+users_api.add_resource(BillReminders, "/server/api/bills")
+users_api.add_resource(FinancialCalendar, "/server/api/calendar")
+users_api.add_resource(SpendingComparison, "/server/api/comparison")
 
 # Analytics & Dashboard
 users_api.add_resource(DashboardAnalytics, "/server/api/analytics/dashboard")

@@ -132,12 +132,74 @@ export async function updateUserProfile(params: any) {
   return request.put("/server/api/auth/profile", params);
 }
 
-export async function exportUserData() {
-  return request.get("/server/api/auth/export");
+export async function clearAIHistory() {
+  return request.put("/server/api/auth/profile", { actionType: "clear_ai_history" });
+}
+
+export async function exportUserData(params: any = {}) {
+  return request.get("/server/api/auth/export", {
+    params,
+    responseType: params?.format === "csv" ? "blob" : "json",
+  });
 }
 
 export async function deleteUserAccount() {
   return request.delete("/server/api/auth/account");
+}
+
+// Bill Reminders APIs
+export async function getBillReminders() {
+  return request.get("/server/api/bills");
+}
+
+export async function saveBillReminder(params: any) {
+  return request.post("/server/api/bills", params);
+}
+
+export async function markBillPaid(id: string, recordTransaction = false) {
+  return request.post("/server/api/bills", {
+    actionType: "mark_paid",
+    _id: id,
+    recordTransaction,
+  });
+}
+
+export async function deleteBillReminder(id: string) {
+  return request.delete("/server/api/bills", { params: { _id: id } });
+}
+
+// Financial Calendar & Spending Comparison APIs
+export async function getCalendarData(params: any = {}) {
+  return request.get("/server/api/calendar", { params });
+}
+
+export async function getSpendingComparison(params: any = {}) {
+  return request.get("/server/api/comparison", { params });
+}
+
+// Categories Update & Safe Delete
+export async function updateCustomCategory(params: any) {
+  return request.put("/server/api/categories", params);
+}
+
+export async function deleteCustomCategorySafe(id: string, reassignTo?: string) {
+  return request.delete("/server/api/categories", {
+    params: reassignTo ? { _id: id, reassignTo } : { _id: id },
+  });
+}
+
+// Goals Withdrawal & Recurring Toggle
+export async function withdrawGoal(id: string, amount: number) {
+  return request.post("/server/api/goals", { actionType: "withdraw", _id: id, amount });
+}
+
+export async function toggleRecurringStatus(id: string, status: "active" | "paused") {
+  return request.post("/server/api/recurring", { actionType: "toggle_status", _id: id, status });
+}
+
+// Notifications Filter
+export async function getNotificationsList(filter: "all" | "unread" | "read" = "all") {
+  return request.get("/server/api/notifications", { params: { filter } });
 }
 
 // Administrator APIs (Protected by server-side @adminRequired)

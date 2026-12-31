@@ -15,6 +15,7 @@ import {
   Spin,
   Alert,
   Popconfirm,
+  Tabs,
   message,
   Space,
 } from "antd";
@@ -25,9 +26,10 @@ import {
   EditOutlined,
   DollarOutlined,
   CheckCircleOutlined,
+  MinusCircleOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
-import { contributeGoal, deleteGoal, getGoalsList, saveGoal } from "./service";
+import { contributeGoal, deleteGoal, getGoalsList, saveGoal, withdrawGoal } from "./service";
 
 const Goals: React.FC = () => {
   const [loading, setLoading] = useState(true);
@@ -47,6 +49,11 @@ const Goals: React.FC = () => {
   const [contribModalOpen, setContribModalOpen] = useState(false);
   const [contribGoal, setContribGoal] = useState<any>(null);
   const [contribForm] = Form.useForm();
+
+  const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
+  const [withdrawTarget, setWithdrawTarget] = useState<any>(null);
+  const [withdrawForm] = Form.useForm();
+  const [goalTab, setGoalTab] = useState<string>("active");
 
   const fetchGoals = async () => {
     setLoading(true);
@@ -139,6 +146,26 @@ const Goals: React.FC = () => {
     }
   };
 
+  const handleWithdraw = async (values: { amount: number }) => {
+    if (!withdrawTarget) return;
+    setSubmitting(true);
+    try {
+      const res: any = await withdrawGoal(withdrawTarget._id, Number(values.amount));
+      if (res?.data?.status === 1) {
+        message.success("Withdrawal recorded!");
+        setWithdrawModalOpen(false);
+        withdrawForm.resetFields();
+        fetchGoals();
+      } else {
+        message.error(res?.data?.msg || "Failed to withdraw");
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.msg || "Error processing withdrawal");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleDelete = async (_id: string) => {
     try {
       const res: any = await deleteGoal(_id);
@@ -216,87 +243,159 @@ const Goals: React.FC = () => {
           <Empty description="No savings goals created yet. Start by creating your first goal!" />
         </Card>
       ) : (
-        <Row gutter={[16, 16]}>
-          {goals.map((g) => (
-            <Col xs={24} md={12} lg={8} key={g._id}>
-              <Card
-                className="rounded-2xl border border-gray-200/80 shadow-xs h-full flex flex-col justify-between"
-                title={
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-gray-900 truncate flex items-center gap-2">
-                      <AimOutlined className="text-blue-600" />
-                      {g.title}
-                    </span>
-                    <Tag color={g.status === "completed" ? "success" : "blue"}>
-                      {g.status === "completed" ? (
-                        <span className="flex items-center gap-1">
-                          <CheckCircleOutlined /> Completed
-                        </span>
-                      ) : (
-                        `${g.percentage}%`
-                      )}
-                    </Tag>
-                  </div>
-                }
-                extra={
-                  <Space size="small">
-                    <Button
-                      type="text"
-                      size="small"
-                      icon={<EditOutlined className="text-blue-600" />}
-                      onClick={() => openGoalModal(g)}
-                    />
-                    <Popconfirm
-                      title="Delete this goal?"
-                      onConfirm={() => handleDelete(g._id)}
-                      okButtonProps={{ danger: true }}
-                    >
-                      <Button type="text" size="small" danger icon={<DeleteOutlined />} />
-                    </Popconfirm>
-                  </Space>
-                }
-              >
-                <div className="space-y-4">
-                  <div className="flex justify-between text-xs text-gray-500">
-                    <span>Saved: <strong className="text-emerald-600">₹{Number(g.currentAmount).toLocaleString()}</strong></span>
-                    <span>Target: <strong className="text-gray-900">₹{Number(g.targetAmount).toLocaleString()}</strong></span>
-                  </div>
-
-                  <Progress
-                    percent={g.percentage}
-                    status={g.status === "completed" ? "success" : "active"}
-                    strokeColor={g.status === "completed" ? "#10b981" : "#2563eb"}
-                  />
-
-                  <div className="flex justify-between items-center text-xs text-gray-500">
-                    <span>Remaining: <strong>₹{Number(g.remainingAmount).toLocaleString()}</strong></span>
-                    <span>Target Date: <strong>{g.targetDate}</strong></span>
-                  </div>
-
-                  {g.notes && (
-                    <p className="text-xs text-gray-400 italic m-0">{g.notes}</p>
-                  )}
-
-                  {g.status !== "completed" && (
-                    <Button
-                      type="default"
-                      block
-                      icon={<DollarOutlined />}
-                      onClick={() => {
-                        setContribGoal(g);
-                        contribForm.resetFields();
-                        setContribModalOpen(true);
-                      }}
-                      className="!rounded-xl font-medium"
-                    >
-                      Add Contribution
-                    </Button>
-                  )}
-                </div>
-              </Card>
-            </Col>
-          ))}
-        </Row>
+        <Tabs
+          activeKey={goalTab}
+          onChange={setGoalTab}
+          items={[
+            {
+              key: "active",
+              label: `Active Goals (${goals.filter((g) => g.status !== "completed").length})`,
+              children: (() => {
+                const list = goals.filter((g) => g.status !== "completed");
+                if (list.length === 0) return <Empty description="No active goals right now." />;
+                return (
+                  <Row gutter={[16, 16]}>
+                    {list.map((g) => (
+                      <Col xs={24} md={12} lg={8} key={g._id}>
+                        <Card
+                          className="rounded-2xl border border-gray-200/80 shadow-xs h-full flex flex-col justify-between"
+                          title={
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-gray-900 truncate flex items-center gap-2">
+                                <AimOutlined className="text-blue-600" />
+                                {g.title}
+                              </span>
+                              <Tag color="blue">{g.percentage}%</Tag>
+                            </div>
+                          }
+                          extra={
+                            <Space size="small">
+                              <Button
+                                type="text"
+                                size="small"
+                                icon={<EditOutlined className="text-blue-600" />}
+                                onClick={() => openGoalModal(g)}
+                              />
+                              <Popconfirm
+                                title="Delete this goal?"
+                                onConfirm={() => handleDelete(g._id)}
+                                okButtonProps={{ danger: true }}
+                              >
+                                <Button type="text" size="small" danger icon={<DeleteOutlined />} />
+                              </Popconfirm>
+                            </Space>
+                          }
+                        >
+                          <div className="space-y-4">
+                            <div className="flex justify-between text-xs text-gray-500">
+                              <span>Saved: <strong className="text-emerald-600">₹{Number(g.currentAmount).toLocaleString()}</strong></span>
+                              <span>Target: <strong className="text-gray-900">₹{Number(g.targetAmount).toLocaleString()}</strong></span>
+                            </div>
+                            <Progress percent={g.percentage} status="active" strokeColor="#2563eb" />
+                            <div className="flex justify-between items-center text-xs text-gray-500">
+                              <span>Remaining: <strong>₹{Number(g.remainingAmount).toLocaleString()}</strong></span>
+                              <span>Target Date: <strong>{g.targetDate}</strong></span>
+                            </div>
+                            {g.notes && <p className="text-xs text-gray-400 italic m-0">{g.notes}</p>}
+                            <div className="grid grid-cols-2 gap-2">
+                              <Button
+                                type="primary"
+                                icon={<DollarOutlined />}
+                                onClick={() => {
+                                  setContribGoal(g);
+                                  contribForm.resetFields();
+                                  setContribModalOpen(true);
+                                }}
+                                className="!rounded-xl font-medium"
+                              >
+                                Add Money
+                              </Button>
+                              <Button
+                                icon={<MinusCircleOutlined />}
+                                disabled={Number(g.currentAmount) <= 0}
+                                onClick={() => {
+                                  setWithdrawTarget(g);
+                                  withdrawForm.resetFields();
+                                  setWithdrawModalOpen(true);
+                                }}
+                                className="!rounded-xl font-medium"
+                              >
+                                Withdraw
+                              </Button>
+                            </div>
+                          </div>
+                        </Card>
+                      </Col>
+                    ))}
+                  </Row>
+                );
+              })(),
+            },
+            {
+              key: "completed",
+              label: `Completed Goals (${goals.filter((g) => g.status === "completed").length})`,
+              children: (() => {
+                const list = goals.filter((g) => g.status === "completed");
+                if (list.length === 0) return <Empty description="No completed goals yet." />;
+                return (
+                  <Row gutter={[16, 16]}>
+                    {list.map((g) => (
+                      <Col xs={24} md={12} lg={8} key={g._id}>
+                        <Card
+                          className="rounded-2xl border border-emerald-200 shadow-xs h-full flex flex-col justify-between"
+                          title={
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-gray-900 truncate flex items-center gap-2">
+                                <AimOutlined className="text-emerald-600" />
+                                {g.title}
+                              </span>
+                              <Tag color="success" icon={<CheckCircleOutlined />}>Completed</Tag>
+                            </div>
+                          }
+                          extra={
+                            <Popconfirm
+                              title="Delete this goal?"
+                              onConfirm={() => handleDelete(g._id)}
+                              okButtonProps={{ danger: true }}
+                            >
+                              <Button type="text" size="small" danger icon={<DeleteOutlined />} />
+                            </Popconfirm>
+                          }
+                        >
+                          <div className="space-y-3">
+                            <Alert
+                              message="Congratulations! Goal target reached."
+                              type="success"
+                              showIcon
+                              className="rounded-xl text-xs"
+                            />
+                            <div className="flex justify-between text-xs text-gray-500">
+                              <span>Saved: <strong className="text-emerald-600">₹{Number(g.currentAmount).toLocaleString()}</strong></span>
+                              <span>Target: <strong className="text-gray-900">₹{Number(g.targetAmount).toLocaleString()}</strong></span>
+                            </div>
+                            <Progress percent={100} status="success" strokeColor="#10b981" />
+                            <Button
+                              block
+                              icon={<MinusCircleOutlined />}
+                              onClick={() => {
+                                setWithdrawTarget(g);
+                                withdrawForm.resetFields();
+                                setWithdrawModalOpen(true);
+                              }}
+                              className="!rounded-xl font-medium"
+                            >
+                              Withdraw Funds
+                            </Button>
+                          </div>
+                        </Card>
+                      </Col>
+                    ))}
+                  </Row>
+                );
+              })(),
+            },
+          ]}
+        />
       )}
 
       {/* Create / Edit Goal Modal */}
@@ -362,6 +461,50 @@ const Goals: React.FC = () => {
           >
             <InputNumber className="w-full" min={1} prefix="₹" placeholder="e.g. 2000" />
           </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* Withdraw Funds Modal */}
+      <Modal
+        title={`Withdraw Funds — ${withdrawTarget?.title || ""}`}
+        open={withdrawModalOpen}
+        onCancel={() => setWithdrawModalOpen(false)}
+        footer={null}
+        destroyOnClose
+      >
+        <Form form={withdrawForm} layout="vertical" onFinish={handleWithdraw} requiredMark={false}>
+          <Alert
+            message={`Available saved balance: ₹${Number(withdrawTarget?.currentAmount || 0).toLocaleString("en-IN")}`}
+            type="warning"
+            showIcon
+            className="mb-3 rounded-xl"
+          />
+          <Form.Item
+            name="amount"
+            label="Withdrawal Amount (₹)"
+            rules={[{ required: true, message: "Enter amount to withdraw" }]}
+          >
+            <InputNumber
+              className="w-full"
+              min={1}
+              max={Number(withdrawTarget?.currentAmount || 0)}
+              prefix="₹"
+              placeholder="e.g. 1000"
+            />
+          </Form.Item>
+          <div className="flex justify-end gap-2">
+            <Button onClick={() => setWithdrawModalOpen(false)}>Cancel</Button>
+            <Popconfirm
+              title="Confirm withdrawal from this savings goal?"
+              okText="Confirm Withdraw"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => withdrawForm.submit()}
+            >
+              <Button type="primary" danger loading={submitting}>
+                Withdraw
+              </Button>
+            </Popconfirm>
+          </div>
         </Form>
       </Modal>
     </div>
