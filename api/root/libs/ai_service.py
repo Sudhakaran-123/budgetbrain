@@ -49,9 +49,27 @@ class AISpendingService:
         return "\n".join(lines)
 
     @staticmethod
+    def _discover_flash_model() -> str:
+        """
+        Queries Gemini /v1beta/models to find an active Flash model supporting generateContent.
+        """
+        url = f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}"
+        req = urllib.request.Request(url, method="GET")
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            candidates = []
+            for m in data.get("models", []):
+                methods = m.get("supportedGenerationMethods", [])
+                name = m.get("name", "").replace("models/", "")
+                if "generateContent" in methods and "flash" in name.lower():
+                    candidates.append(name)
+            return candidates[0] if candidates else ""
+
+    @staticmethod
     def _call_gemini(system_prompt: str, user_prompt: str) -> str:
         """
         Calls Google Gemini REST API using server-side GEMINI_API_KEY.
+        Auto-discovers an active Flash model if the configured GEMINI_MODEL returns 404.
         """
         if not GEMINI_API_KEY:
             raise RuntimeError("GEMINI_API_KEY is not configured")
@@ -76,7 +94,17 @@ class AISpendingService:
             models_to_try.append("gemini-flash-latest")
 
         last_err = None
-        for model in models_to_try:
+        tried = set()
+        idx = 0
+        discovered = False
+
+        while idx < len(models_to_try):
+            model = models_to_try[idx]
+            idx += 1
+            if model in tried:
+                continue
+            tried.add(model)
+
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
             req = urllib.request.Request(
                 url,
@@ -99,6 +127,14 @@ class AISpendingService:
                 err_body = http_err.read().decode("utf-8", errors="ignore")
                 last_err = RuntimeError(f"HTTP {http_err.code} on {model}: {err_body}")
                 if http_err.code == 404:
+                    if not discovered:
+                        discovered = True
+                        try:
+                            auto_model = AISpendingService._discover_flash_model()
+                            if auto_model and auto_model not in tried:
+                                models_to_try.append(auto_model)
+                        except Exception:
+                            pass
                     continue
                 raise last_err
         raise last_err
@@ -182,6 +218,7 @@ class AISpendingService:
         ai_insights = None
         ai_provider = "Deterministic Fallback"
         ollama_status = "Unavailable"
+        ai_reason = ""
         financial_summary = AISpendingService.format_financial_summary_for_ai(stats)
 
         system_prompt = (
@@ -197,12 +234,17 @@ class AISpendingService:
             "Explain my spending patterns, month-over-month changes, and provide 3 key insights and 2 practical tips."
         )
 
-        if allow_gemini and GEMINI_API_KEY:
+        if not allow_gemini:
+            ai_reason = "Gemini consent checkbox is unchecked."
+        elif not GEMINI_API_KEY:
+            ai_reason = "GEMINI_API_KEY is missing on the backend server."
+        else:
             try:
                 ai_insights = AISpendingService._call_gemini(system_prompt, user_prompt)
                 ai_provider = f"Google Gemini ({GEMINI_MODEL})"
                 ollama_status = "Connected (Gemini)"
             except Exception as err:
+                ai_reason = f"Gemini request failed: {err}"
                 print(f"Gemini API error (falling back to Ollama/Deterministic): {err}")
 
         if ai_insights is None:
@@ -224,6 +266,7 @@ class AISpendingService:
             "recommendations": recommendations,
             "aiInsights": ai_insights,
             "aiProvider": ai_provider,
+            "aiReason": ai_reason,
             "promptPreview": financial_summary,
             "ollamaStatus": ollama_status,
         }

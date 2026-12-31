@@ -542,7 +542,11 @@ const AIInsights = () => {
               ) : (
                 <div className="space-y-4">
                   <Alert
-                    message="External/local AI is offline or not configured. Displaying deterministic Python analysis below:"
+                    message={
+                      analysisResult.aiReason
+                        ? `External/local AI fallback (${analysisResult.aiReason}). Displaying deterministic Python analysis below:`
+                        : "External/local AI is offline or not configured. Displaying deterministic Python analysis below:"
+                    }
                     type="info"
                     showIcon
                     className="!rounded-xl"
