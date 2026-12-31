@@ -1,8 +1,10 @@
 from config import Config, CORS_ORIGINS
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request as flask_request
 from flask_cors import CORS
+from werkzeug.exceptions import HTTPException
 from root.db import mongo
 from root.libs.redis_session import getSession
+from root.libs.server_logger import logServerError
 from flask_jwt_extended import JWTManager
 
 
@@ -68,6 +70,19 @@ def create_app(test_config=None):
     from root.users import users_bp
 
     app.register_blueprint(users_bp)
+
+    @app.errorhandler(Exception)
+    def handleUnexpectedError(err):
+        if isinstance(err, HTTPException):
+            return err
+        logServerError(
+            source="flask_server",
+            message=str(err),
+            level="error",
+            endpoint=flask_request.path,
+            statusCode=500,
+        )
+        return jsonify({"status": 0, "msg": "Internal server error"}), 500
 
     @app.route("/")
     @app.route("/health")

@@ -180,3 +180,11 @@ export async function getAdminGoals(params: any = {}) {
 export async function getAdminAIUsage(params: any = {}) {
   return request.get("/server/api/admin/ai-usage", { params });
 }
+
+export async function getAdminServerLogs(params: any = {}) {
+  return request.get("/server/api/admin/server-logs", { params });
+}
+
+export async function clearAdminServerLogs() {
+  return request.delete("/server/api/admin/server-logs");
+}

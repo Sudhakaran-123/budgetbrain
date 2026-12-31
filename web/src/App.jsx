@@ -30,6 +30,7 @@ import UserManagement from "./pages/admin/UserManagement";
 import UserDetails from "./pages/admin/UserDetails";
 import PlatformRecords from "./pages/admin/PlatformRecords";
 import AuditLogs from "./pages/admin/AuditLogs";
+import ServerLogs from "./pages/admin/ServerLogs";
 import SystemHealth from "./pages/admin/SystemHealth";
 
 const App = () => {
@@ -69,6 +70,7 @@ const App = () => {
                 <Route path="/admin/users/:userId" element={<UserDetails />} />
                 <Route path="/admin/records" element={<PlatformRecords />} />
                 <Route path="/admin/audit-logs" element={<AuditLogs />} />
+                <Route path="/admin/server-logs" element={<ServerLogs />} />
                 <Route path="/admin/system" element={<SystemHealth />} />
               </Route>
             </Route>

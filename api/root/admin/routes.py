@@ -745,3 +745,58 @@ class AdminAIUsage(Resource):
                 "pageSize": pageSize,
             },
         }
+
+
+class AdminServerLogs(Resource):
+    @adminRequired
+    def get(self):
+        args = flask_request.args
+        page = max(1, int(args.get("page", 1)))
+        pageSize = max(1, min(100, int(args.get("pageSize", 15))))
+        level = args.get("level", "all").strip().lower()
+        search = args.get("search", "").strip()
+
+        query = {"status": {"$ne": "removed"}}
+        if level in ["error", "warning", "info"]:
+            query["level"] = level
+        if search:
+            query["$or"] = [
+                {"source": {"$regex": search, "$options": "i"}},
+                {"message": {"$regex": search, "$options": "i"}},
+                {"endpoint": {"$regex": search, "$options": "i"}},
+            ]
+
+        total = mdb.serverLogs.count_documents(query)
+        cursor = (
+            mdb.serverLogs.find(query)
+            .sort([("createdAt", -1)])
+            .skip((page - 1) * pageSize)
+            .limit(pageSize)
+        )
+        items = []
+        for doc in cursor:
+            items.append({
+                "_id": doc.get("_id"),
+                "level": doc.get("level", "error"),
+                "source": doc.get("source", "server"),
+                "message": doc.get("message", ""),
+                "endpoint": doc.get("endpoint", ""),
+                "statusCode": doc.get("statusCode", 500),
+                "details": doc.get("details", ""),
+                "createdAt": str(doc.get("createdAt", "")),
+            })
+
+        return {
+            "status": 1,
+            "msg": "Server error logs retrieved",
+            "payload": {"list": items, "total": total, "page": page, "pageSize": pageSize},
+        }
+
+    @adminRequired
+    def delete(self):
+        now = datetime.datetime.now()
+        mdb.serverLogs.update_many(
+            {"status": {"$ne": "removed"}},
+            {"$set": {"status": "removed", "deletedAt": now}},
+        )
+        return {"status": 1, "msg": "Server logs cleared (soft-removed)"}

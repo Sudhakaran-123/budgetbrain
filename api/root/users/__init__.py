@@ -39,6 +39,7 @@ from root.admin.routes import (
     AdminAuditLogs,
     AdminBudgets,
     AdminGoals,
+    AdminServerLogs,
     AdminStats,
     AdminSystemHealth,
     AdminTransactions,
@@ -96,4 +97,5 @@ users_api.add_resource(AdminBudgets, "/server/api/admin/budgets")
 users_api.add_resource(AdminGoals, "/server/api/admin/goals")
 users_api.add_resource(AdminAIUsage, "/server/api/admin/ai-usage")
 users_api.add_resource(AdminAuditLogs, "/server/api/admin/audit-logs")
+users_api.add_resource(AdminServerLogs, "/server/api/admin/server-logs")
 users_api.add_resource(AdminSystemHealth, "/server/api/admin/system/health")

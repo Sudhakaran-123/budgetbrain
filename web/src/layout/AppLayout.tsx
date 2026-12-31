@@ -22,6 +22,7 @@ import {
   SunOutlined,
   MoonOutlined,
   DatabaseOutlined,
+  BugOutlined,
 } from "@ant-design/icons";
 import { Outlet, useNavigate, useLocation, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -133,6 +134,11 @@ const AppLayout = () => {
           label: "Audit Logs",
         },
         {
+          key: "/admin/server-logs",
+          icon: <BugOutlined />,
+          label: "Server Error Logs",
+        },
+        {
           key: "/admin/system",
           icon: <HeartOutlined />,
           label: "System Health",
@@ -201,6 +207,7 @@ const AppLayout = () => {
     if (path.includes("/admin/users")) return "User Management";
     if (path.includes("/admin/records")) return "Platform Records & AI Usage";
     if (path.includes("/admin/audit-logs")) return "System Audit Logs";
+    if (path.includes("/admin/server-logs")) return "Server Error Logs";
     if (path.includes("/admin/system")) return "System & AI Diagnostics";
     return "BudgetBrain";
   };
